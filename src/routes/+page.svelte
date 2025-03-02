@@ -4,6 +4,16 @@
 
 	type DishType = 'Entrée' | 'Plat principal' | 'Dessert';
 
+	type RestrictionType = 'Allergie' | 'Intolérance' | 'Régime' | 'Préférence';
+
+	type DietaryRestriction = {
+		id: number;
+		participant_id: number;
+		restriction: string;
+		type: RestrictionType;
+		details: string;
+	};
+
 	// Ajout des icônes SVG pour chaque type
 	const typeIcons: Record<DishType, string> = {
 		Entrée: `<svg class="h-6 w-6" viewBox="0 0 24 24">
@@ -16,7 +26,7 @@
       </g>
     </svg>`,
 		Dessert: `<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18zm-3-9v-2a2 2 0 00-2-2H8a2 2 0 00-2 2v2h12z" />
+			<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18zm-3-9v-2a2 2 0 00-2-2H8a2 2 0 00-2 2v2h12z" />
 		</svg>`
 	};
 
@@ -24,11 +34,17 @@
 		participants: [] as { id: number; name: string; dish: string; type: DishType }[],
 		newName: '',
 		newDish: '',
-		newType: 'Plat principal' as DishType
+		newType: 'Plat principal' as DishType,
+		newRestriction: '',
+		newRestrictionDetails: '',
+		newRestrictionType: 'Préférence' as RestrictionType,
+		dietaryRestrictions: [] as DietaryRestriction[]
 	};
 
 	let isLoading = true;
 	let isSubmitting = false;
+	let isLoadingRestrictions = true;
+	let isSubmittingRestriction = false;
 
 	async function loadParticipants() {
 		isLoading = true;
@@ -51,6 +67,29 @@
 
 		state.participants = data;
 		isLoading = false;
+	}
+
+	async function loadDietaryRestrictions() {
+		isLoadingRestrictions = true;
+
+		// Délai minimum d'une seconde
+		const loadingDelay = new Promise((resolve) => setTimeout(resolve, 1000));
+
+		const { data, error } = await supabase
+			.from('dietary_restrictions')
+			.select('*')
+			.order('created_at', { ascending: true });
+
+		// Attendre à la fois les données et le délai
+		await loadingDelay;
+
+		if (error) {
+			console.error('Erreur lors du chargement des restrictions:', error);
+			return;
+		}
+
+		state.dietaryRestrictions = data || [];
+		isLoadingRestrictions = false;
 	}
 
 	async function addParticipant() {
@@ -86,17 +125,57 @@
 		}
 	}
 
+	async function addDietaryRestriction() {
+		if (!state.newRestriction) return;
+
+		isSubmittingRestriction = true;
+
+		// Délai minimum d'une seconde
+		const submitDelay = new Promise((resolve) => setTimeout(resolve, 1000));
+
+		const { data, error } = await supabase
+			.from('dietary_restrictions')
+			.insert([
+				{
+					restriction: state.newRestriction,
+					type: state.newRestrictionType,
+					details: state.newRestrictionDetails,
+					participant_id: state.participants[state.participants.length - 1]?.id
+				}
+			])
+			.select();
+
+		await submitDelay;
+
+		if (error) {
+			console.error("Erreur lors de l'ajout de la restriction:", error);
+			isSubmittingRestriction = false;
+			return;
+		}
+
+		state.dietaryRestrictions = [...state.dietaryRestrictions, data[0]];
+		state.newRestriction = '';
+		state.newRestrictionType = 'Préférence';
+		state.newRestrictionDetails = '';
+		isSubmittingRestriction = false;
+	}
+
 	// Charger les participants au démarrage
 	onMount(() => {
 		loadParticipants();
+		loadDietaryRestrictions();
 
-		// Souscrire aux changements en temps réel
 		const subscription = supabase
-			.channel('participants')
+			.channel('any')
 			.on(
 				'postgres_changes',
 				{ event: '*', schema: 'public', table: 'participants' },
 				loadParticipants
+			)
+			.on(
+				'postgres_changes',
+				{ event: '*', schema: 'public', table: 'dietary_restrictions' },
+				loadDietaryRestrictions
 			)
 			.subscribe();
 
@@ -118,6 +197,18 @@
 	<div class="mx-auto max-w-6xl">
 		<div class="grid items-start gap-8 md:grid-cols-2">
 			<div class="rounded-lg bg-gray-800 p-6 shadow-md">
+				<div class="mb-4 flex items-center gap-3">
+					<svg class="h-6 w-6 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M12 4v16m8-8H4"
+						/>
+					</svg>
+					<h2 class="text-xl font-semibold text-gray-100">Ajouter un plat</h2>
+				</div>
+
 				<form on:submit|preventDefault={addParticipant} class="space-y-4">
 					<div>
 						<label for="name" class="block text-sm font-medium text-gray-300"> Votre nom </label>
@@ -159,7 +250,7 @@
 					<button
 						type="submit"
 						disabled={isSubmitting}
-						class="w-full rounded-md bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+						class="w-full rounded-md bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						{#if isSubmitting}
 							<div class="flex items-center justify-center gap-2">
@@ -176,9 +267,19 @@
 			</div>
 
 			<div class="rounded-lg bg-gray-800 p-6 shadow-md">
-				<h2 class="mb-4 text-xl font-semibold text-gray-100">
-					Liste des participants ({state.participants.length})
-				</h2>
+				<div class="mb-4 flex items-center gap-3">
+					<svg class="h-6 w-6 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+						/>
+					</svg>
+					<h2 class="text-xl font-semibold text-gray-100">
+						Liste des participants ({state.participants.length})
+					</h2>
+				</div>
 				<div class="space-y-3">
 					{#if isLoading}
 						<div class="flex items-center justify-center py-20">
@@ -193,7 +294,7 @@
 									stroke-linecap="round"
 									stroke-linejoin="round"
 									stroke-width="1.5"
-									d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+									d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2M7 7h10"
 								/>
 							</svg>
 							<p class="text-lg">Aucun plat n'a encore été ajouté</p>
@@ -219,6 +320,208 @@
 							</div>
 						{/each}
 					{/if}
+				</div>
+			</div>
+
+			<!-- Nouvelle section pour les restrictions alimentaires -->
+			<div class="mt-8 grid items-start gap-8 md:col-span-2 md:grid-cols-2">
+				<div class="rounded-lg bg-gray-800 p-6 shadow-md">
+					<div class="mb-4 flex items-center gap-3">
+						<svg
+							class="h-6 w-6 text-blue-400"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+							/>
+						</svg>
+						<h2 class="text-xl font-semibold text-gray-100">Ajouter une restriction alimentaire</h2>
+					</div>
+
+					<form on:submit|preventDefault={addDietaryRestriction} class="space-y-4">
+						<div>
+							<label for="restrictionType" class="block text-sm font-medium text-gray-300">
+								Type de restriction
+							</label>
+							<select
+								id="restrictionType"
+								bind:value={state.newRestrictionType}
+								class="mt-1 block w-full rounded-md border-gray-600 bg-gray-700 text-gray-100 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+							>
+								<option value="Allergie">Allergie</option>
+								<option value="Intolérance">Intolérance</option>
+								<option value="Régime">Régime alimentaire</option>
+								<option value="Préférence">Préférence alimentaire</option>
+							</select>
+						</div>
+
+						<div>
+							<label for="restriction" class="block text-sm font-medium text-gray-300">
+								Description
+							</label>
+							<input
+								type="text"
+								id="restriction"
+								bind:value={state.newRestriction}
+								placeholder="Ex: Noix, Végétarien, Sans gluten..."
+								class="mt-1 block w-full rounded-md border-gray-600 bg-gray-700 text-gray-100 placeholder-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+							/>
+						</div>
+
+						<div>
+							<label for="details" class="block text-sm font-medium text-gray-300">
+								Détails supplémentaires
+							</label>
+							<textarea
+								id="details"
+								bind:value={state.newRestrictionDetails}
+								placeholder="Précisions importantes..."
+								class="mt-1 block w-full rounded-md border-gray-600 bg-gray-700 text-gray-100 placeholder-gray-400 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+								rows="3"
+							></textarea>
+						</div>
+
+						<button
+							type="submit"
+							disabled={isSubmittingRestriction}
+							class="w-full rounded-md bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{#if isSubmittingRestriction}
+								<div class="flex items-center justify-center gap-2">
+									<div
+										class="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-white"
+									></div>
+									<span>Ajout en cours...</span>
+								</div>
+							{:else}
+								Ajouter une restriction
+							{/if}
+						</button>
+					</form>
+				</div>
+
+				<div class="rounded-lg bg-gray-800 p-6 shadow-md">
+					<div class="mb-4 flex items-center gap-3">
+						<svg
+							class="h-6 w-6 text-blue-400"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+							/>
+						</svg>
+						<h2 class="text-xl font-semibold text-gray-100">
+							Liste des restrictions ({state.dietaryRestrictions.length})
+						</h2>
+					</div>
+
+					<div class="space-y-3">
+						{#if isLoadingRestrictions}
+							<div class="flex items-center justify-center py-20">
+								<div
+									class="h-8 w-8 animate-spin rounded-full border-4 border-gray-600 border-t-blue-500"
+								></div>
+							</div>
+						{:else if state.dietaryRestrictions.length === 0}
+							<div class="flex flex-col items-center justify-center py-20 text-gray-400">
+								<svg class="mb-4 h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="1.5"
+										d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+									/>
+								</svg>
+								<p class="text-lg">Aucune restriction alimentaire</p>
+								<p class="text-sm">Ajoutez vos restrictions si nécessaire</p>
+							</div>
+						{:else}
+							{#each state.dietaryRestrictions as restriction}
+								<div
+									class="rounded-lg p-3 {restriction.type === 'Allergie'
+										? 'bg-red-900/50'
+										: restriction.type === 'Intolérance'
+											? 'bg-pink-900/50'
+											: restriction.type === 'Régime'
+												? 'bg-orange-900/50'
+												: 'bg-gray-700'}"
+								>
+									<div class="flex items-start gap-2">
+										{#if restriction.type === 'Allergie'}
+											<svg
+												class="h-5 w-5 text-red-400"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+											>
+												<path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													stroke-width="2"
+													d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+												/>
+											</svg>
+										{:else if restriction.type === 'Intolérance'}
+											<svg
+												class="h-5 w-5 text-pink-400"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+											>
+												<path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													stroke-width="2"
+													d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
+												/>
+											</svg>
+										{:else if restriction.type === 'Régime'}
+											<svg
+												class="h-5 w-5 text-orange-400"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+											>
+												<path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													stroke-width="2"
+													d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+												/>
+											</svg>
+										{/if}
+										<div>
+											<p
+												class="text-sm font-medium {restriction.type === 'Allergie'
+													? 'text-red-400'
+													: restriction.type === 'Intolérance'
+														? 'text-pink-400'
+														: restriction.type === 'Régime'
+															? 'text-orange-400'
+															: 'text-blue-400'}"
+											>
+												{restriction.type}
+											</p>
+											<p class="font-medium text-gray-100">{restriction.restriction}</p>
+										</div>
+									</div>
+									{#if restriction.details}
+										<p class="mt-1 text-sm text-gray-300">{restriction.details}</p>
+									{/if}
+								</div>
+							{/each}
+						{/if}
+					</div>
 				</div>
 			</div>
 		</div>
