@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>404 - Page non trouvée | Potluck Chalet 2025</title>
+	<title>404 - Page non trouvée | Potluck Microapp</title>
 </svelte:head>
 
 <div class="flex min-h-screen items-center bg-gray-900 px-4 py-8">
@@ -21,7 +21,7 @@
 					</svg>
 				</div>
 
-				<h1 class="mb-4 text-4xl font-bold text-gray-100 md:text-6xl">404</h1>
+				<h1 class="mb-4 text-6xl font-bold text-gray-100 md:text-6xl">404</h1>
 				<p class="mb-2 text-xl font-semibold text-gray-300">Page non trouvée</p>
 				<p class="mb-8 text-gray-400">
 					La page que vous recherchez n'existe pas ou a été déplacée.

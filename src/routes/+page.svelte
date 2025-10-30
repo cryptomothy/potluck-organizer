@@ -186,12 +186,12 @@
 </script>
 
 <svelte:head>
-	<title>Potluck Chalet 2025</title>
+	<title>Potluck Microapp</title>
 </svelte:head>
 
 <div class="min-h-screen bg-gray-900 px-4 py-8">
 	<h1 class="mb-8 text-center text-3xl font-bold text-gray-100 md:mb-20 md:text-6xl">
-		Potluck Chalet 2025
+		Potluck Microapp
 	</h1>
 
 	<div class="mx-auto max-w-6xl">
